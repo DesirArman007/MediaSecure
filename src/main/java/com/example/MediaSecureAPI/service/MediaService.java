@@ -60,4 +60,5 @@ public class MediaService {
         // Full link
         return "http://localhost:8080/stream?token=" + token;
     }
+
 }

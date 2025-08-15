@@ -26,4 +26,14 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
 
     }
+
+    @ExceptionHandler(MediaNotFoundException.class)
+    public ResponseEntity<Map<String,String>> handleMediaNotFoundException (MediaNotFoundException ex){
+        log.warn("Media not found with id  {}",ex.getMessage());
+        Map<String,String> errors = new HashMap<>();
+
+        errors.put("message", "The requested media resource does not exist.");
+
+        return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
+    }
 }

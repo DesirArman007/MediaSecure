@@ -1,8 +1,11 @@
 package com.example.MediaSecureAPI.controllers;
 
+import com.example.MediaSecureAPI.domain.dtos.MediaAnalyticsResponse;
 import com.example.MediaSecureAPI.domain.entity.MediaAsset;
 import com.example.MediaSecureAPI.domain.entity.MediaType;
+import com.example.MediaSecureAPI.service.MediaAnalyticsService;
 import com.example.MediaSecureAPI.service.MediaService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -27,6 +30,7 @@ import java.util.UUID;
 public class MediaController {
 
     private final MediaService mediaService;
+    private final MediaAnalyticsService mediaAnalyticsService;
 
     @PostMapping
     public ResponseEntity<MediaAsset> uploadMedia(
@@ -78,6 +82,29 @@ public class MediaController {
         return ResponseEntity.ok()
                 .body(fileResource);
     }
+
+
+    @PostMapping(path ="/{id}/view")
+    public ResponseEntity<String> logView(@PathVariable UUID id,  HttpServletRequest request){
+        String ip = getClientIp(request);
+        mediaAnalyticsService.logViewToMedia(id, ip);
+
+        return ResponseEntity.ok("View logged successfully");
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String xfHeader = request.getHeader("X-Forwarded-For");
+        if (xfHeader == null) {
+            return request.getRemoteAddr();
+        }
+        return xfHeader.split(",")[0];    }
+
+    @GetMapping(path = "/{id}/analytics")
+    public ResponseEntity<MediaAnalyticsResponse> getAnalytics(@PathVariable UUID id) {
+        MediaAnalyticsResponse analytics = mediaAnalyticsService.getAnalytics(id);
+        return ResponseEntity.ok(analytics);
+    }
+
 
 
 }
