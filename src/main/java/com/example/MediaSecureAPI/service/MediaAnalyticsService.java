@@ -7,6 +7,7 @@ import com.example.MediaSecureAPI.exception.MediaNotFoundException;
 import com.example.MediaSecureAPI.repository.MediaRepository;
 import com.example.MediaSecureAPI.repository.MediaViewLogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -18,6 +19,7 @@ public class MediaAnalyticsService {
 
     private final MediaViewLogRepository mediaViewLogRepository;
     private final MediaRepository mediaRepository;
+
 
     public void logViewToMedia(UUID id, String ip) {
         MediaAsset media = mediaRepository.findById(id)
@@ -31,6 +33,7 @@ public class MediaAnalyticsService {
 
         mediaViewLogRepository.save(log);
     }
+
 
     public MediaAnalyticsResponse getAnalytics(UUID id) {
         MediaAsset media = mediaRepository.findById(id)

@@ -5,6 +5,9 @@ import com.example.MediaSecureAPI.domain.entity.MediaAsset;
 import com.example.MediaSecureAPI.domain.entity.MediaType;
 import com.example.MediaSecureAPI.service.MediaAnalyticsService;
 import com.example.MediaSecureAPI.service.MediaService;
+import io.github.bucket4j.Bandwidth;
+import io.github.bucket4j.Bucket;
+import io.github.bucket4j.Bucket4j;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -20,9 +23,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequiredArgsConstructor
@@ -31,6 +37,14 @@ public class MediaController {
 
     private final MediaService mediaService;
     private final MediaAnalyticsService mediaAnalyticsService;
+
+    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+
+    private Bucket resolveBucket(String userId) {
+        return buckets.computeIfAbsent(userId, id -> Bucket4j.builder()
+                .addLimit(Bandwidth.simple(5, Duration.ofMinutes(1)))
+                .build());
+    }
 
     @PostMapping
     public ResponseEntity<MediaAsset> uploadMedia(
@@ -55,7 +69,6 @@ public class MediaController {
 
     @GetMapping("/stream")
     public ResponseEntity<Resource> streamMedia(@RequestParam String token) throws IOException {
-        // Decode token
         String decoded = new String(Base64.getUrlDecoder().decode(token));
         String[] parts = decoded.split(":");
         if (parts.length != 2) {
@@ -65,12 +78,10 @@ public class MediaController {
         String filePath = parts[0];
         long expiryMillis = Long.parseLong(parts[1]);
 
-        // Check expiry
         if (Instant.now().toEpochMilli() > expiryMillis) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
         }
 
-        // Load file
         Path path = Paths.get(filePath);
         if (!Files.exists(path)) {
             return ResponseEntity.notFound().build();
@@ -78,14 +89,21 @@ public class MediaController {
 
         Resource fileResource = new FileSystemResource(path);
 
-        // Return as downloadable/streamable content
         return ResponseEntity.ok()
                 .body(fileResource);
     }
 
 
     @PostMapping(path ="/{id}/view")
-    public ResponseEntity<String> logView(@PathVariable UUID id,  HttpServletRequest request){
+    public ResponseEntity<String> addView(@PathVariable UUID id,  HttpServletRequest request, @RequestHeader("userId") String userId){
+        Bucket bucket = resolveBucket(userId);
+
+        if (!bucket.tryConsume(1)) {
+            // If limit exceeded, return 429
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body("Rate limit exceeded. Try again later.");
+        }
+
         String ip = getClientIp(request);
         mediaAnalyticsService.logViewToMedia(id, ip);
 
@@ -97,7 +115,10 @@ public class MediaController {
         if (xfHeader == null) {
             return request.getRemoteAddr();
         }
-        return xfHeader.split(",")[0];    }
+        return xfHeader.split(",")[0];
+    }
+
+
 
     @GetMapping(path = "/{id}/analytics")
     public ResponseEntity<MediaAnalyticsResponse> getAnalytics(@PathVariable UUID id) {
